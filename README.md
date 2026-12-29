@@ -1,249 +1,117 @@
-# CloudFormation S3 Template Repository
+# CloudFormation Nested Stack Template : API Gateway HTTP API Custom Domain
 
 <!-- Row 1: Status - Most Important -->
-[![Release](https://img.shields.io/github/v/release/subhamay-bhattacharyya-cfn/cloudformation-template?label=Release)](https://github.com/subhamay-bhattacharyya-cfn/cloudformation-template/releases)&nbsp;[![Release Workflow](https://github.com/subhamay-bhattacharyya-cfn/cloudformation-template/actions/workflows/ci.yaml/badge.svg)](https://github.com/subhamay-bhattacharyya-cfn/cloudformation-template/actions/workflows/ci.yaml)&nbsp;[![Issues](https://img.shields.io/github/issues/subhamay-bhattacharyya-cfn/cloudformation-template)](https://github.com/subhamay-bhattacharyya-cfn/cloudformation-template/issues)&nbsp;[![Last Commit](https://img.shields.io/github/last-commit/subhamay-bhattacharyya-cfn/cloudformation-template)](https://github.com/subhamay-bhattacharyya-cfn/cloudformation-template/commits)
+[![Release](https://img.shields.io/github/v/release/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain?label=Release)](https://github.com/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain/releases)&nbsp;[![Release Workflow](https://github.com/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain/actions/workflows/ci.yaml/badge.svg)](https://github.com/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain/actions/workflows/ci.yaml)&nbsp;[![Issues](https://img.shields.io/github/issues/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain)](https://github.com/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain/issues)&nbsp;[![Last Commit](https://img.shields.io/github/last-commit/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain)](https://github.com/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain/commits)
 
 <!-- Row 2: Code Quality -->
-[![Top Language](https://img.shields.io/badge/Languages-Python%20%7C%20YAML-blue)](https://github.com/subhamay-bhattacharyya-cfn/cloudformation-template)&nbsp;[![Commits](https://img.shields.io/github/commit-activity/t/subhamay-bhattacharyya-cfn/cloudformation-template)](https://github.com/subhamay-bhattacharyya-cfn/cloudformation-template/commits)
+[![Top Language](https://img.shields.io/badge/Languages-YAML-blue)](https://github.com/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain)&nbsp;[![Commits](https://img.shields.io/github/commit-activity/t/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain)](https://github.com/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain/commits)
 
 <!-- Row 3: Tech Stack -->
 [![CloudFormation](https://img.shields.io/badge/CloudFormation-IaC-orange?logo=amazonaws&logoColor=white)](https://aws.amazon.com/cloudformation/)&nbsp;[![Built with Claude Code](https://img.shields.io/badge/Built_with-Claude_Code-D97757?logo=anthropic&logoColor=white)](https://claude.ai/)
 
 <!-- Row 4: Repository Info -->
-[![Files](https://img.shields.io/github/directory-file-count/subhamay-bhattacharyya-cfn/cloudformation-template)](https://github.com/subhamay-bhattacharyya-cfn/cloudformation-template)&nbsp;[![Repo Size](https://img.shields.io/github/repo-size/subhamay-bhattacharyya-cfn/cloudformation-template)](https://github.com/subhamay-bhattacharyya-cfn/cloudformation-template)&nbsp;[![Release Date](https://img.shields.io/github/release-date/subhamay-bhattacharyya-cfn/cloudformation-template)](https://github.com/subhamay-bhattacharyya-cfn/cloudformation-template/releases)
+[![Files](https://img.shields.io/github/directory-file-count/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain)](https://github.com/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain)&nbsp;[![Repo Size](https://img.shields.io/github/repo-size/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain)](https://github.com/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain)&nbsp;[![Release Date](https://img.shields.io/github/release-date/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain)](https://github.com/subhamay-bhattacharyya-cfn/cfn-nested-aws-api-gateway-http-api-custom-domain/releases)
 
 <!-- Row 5: Custom Metrics -->
-[![Custom Endpoint](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/bsubhamay/2c4ac1c0f273857f54cf517c9d8ba316/raw/cloudformation-template.json)](https://gist.github.com/subhamay-bhattacharyya/2c4ac1c0f273857f54cf517c9d8ba316)
+[![Custom Endpoint](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/bsubhamay/5f00bdd9a41152a7aa4317db04d17fc2/raw/cfn-nested-aws-api-gateway-http-api-custom-domain.json)](https://gist.github.com/subhamay-bhattacharyya/5f00bdd9a41152a7aa4317db04d17fc2)
 
 ---
 
-This repository contains nested CloudFormation templates for deploying S3 buckets with security best practices and optional policy enforcement.
+This repository contains a CloudFormation template that deploys an **API Gateway HTTP API** served from a **regional custom domain** (for example `api.example.com`), with a Route 53 alias record and a Lambda backend.
 
 ## Overview
 
-This is a **nested stack template** designed to be invoked from a parent/root CloudFormation stack. Templates are stored in this repository and should be uploaded to an S3 bucket for reference by parent stacks.
+The template is `cloudformation/template.yaml`. It is deployed as a single stack and is designed to run in the CI build pipeline, where a non-empty `CiSuffix` creates the API resources. When `CiSuffix` is empty, the template creates no resources.
 
-## Template Files
+## What Gets Created
 
-### CloudFormation Templates
+When `CiSuffix` is set, the stack creates:
 
-- **`templates/s3-bucket.yaml`** — Nested template for S3 bucket creation (versioning, public access blocking)
-- **`templates/s3-bucket-policy.yaml`** — Optional nested template for S3 bucket policy (encryption enforcement, secure transport)
+| Logical ID | Type | Purpose |
+| ----------- | ------ | --------- |
+| `LambdaExecutionRole` | `AWS::IAM::Role` | Execution role for the backend function, with `AWSLambdaBasicExecutionRole` |
+| `BackendFunction` | `AWS::Lambda::Function` | Node.js 20 placeholder backend that returns `{"status":"ok"}` |
+| `HttpApi` | `AWS::ApiGatewayV2::Api` | HTTP API (`ProtocolType: HTTP`) |
+| `HttpApiIntegration` | `AWS::ApiGatewayV2::Integration` | `AWS_PROXY` integration (payload format 2.0) to `BackendFunction` |
+| `HttpApiDefaultRoute` | `AWS::ApiGatewayV2::Route` | `$default` route to the integration |
+| `HttpApiStage` | `AWS::ApiGatewayV2::Stage` | `$default` stage with auto-deploy |
+| `InvokeBackendPermission` | `AWS::Lambda::Permission` | Lets the HTTP API invoke `BackendFunction` |
+| `CustomDomain` | `AWS::ApiGatewayV2::DomainName` | Regional custom domain with TLS 1.2 |
+| `CustomDomainApiMapping` | `AWS::ApiGatewayV2::ApiMapping` | Maps the custom domain to the `$default` stage |
+| `CustomDomainDnsRecord` | `AWS::Route53::RecordSet` | A alias record from `DomainName` to the regional domain |
 
-### Parameter Files
-
-- **`parameters/parameters.json`** — Parameter values for development environment
-
-## Template Features
-
-### S3 Bucket Template (s3-bucket.yaml)
-
-- ✅ Versioning enabled by default
-- ✅ Public Access Blocking
-- ✅ Smart bucket naming (project prefix, account ID, environment, region)
-- ✅ Optional CI suffix support
-
-### S3 Bucket Policy Template (s3-bucket-policy.yaml)
-
-- ✅ Encryption enforcement on uploads
-- ✅ Secure transport enforcement (HTTPS only)
-- ✅ Optional/conditional policy rules
+The backend function is a placeholder. Replace `BackendFunction` with your real integration before using the API for anything beyond testing.
 
 ## Parameters
 
-### S3 Bucket Parameters
-
 | Parameter | Type | Default | Description |
 | ----------- | ------ | --------- | ------------- |
-| `ProjectName` | String | — | Project name to use as bucket prefix (required) |
-| `BucketBaseName` | String | `cfn-bucket` | Base name for S3 bucket |
-| `environment` | String | `devl` | Deployment environment (devl, stag, prod) |
-| `CiSuffix` | String | `""` | Optional CI suffix to append to bucket name |
-
-### S3 Bucket Policy Parameters
-
-**Generic (Standalone) Mode:**
-
-| Parameter | Type | Description |
-| ----------- | ------ | ------------- |
-| `BucketName` | String | Direct bucket name (use for any bucket) |
-
-**Integrated Mode (with bucket template):**
-
-| Parameter | Type | Default | Description |
-| ----------- | ------ | --------- | ------------- |
-| `ProjectName` | String | — | Project name (must match bucket template) |
-| `BucketBaseName` | String | `cfn-bucket` | Base name (must match bucket template) |
-| `environment` | String | `devl` | Environment (must match bucket template) |
-| `CiSuffix` | String | `""` | CI suffix (must match bucket template) |
-
-**Usage:** If `BucketName` is provided (non-empty), it takes precedence. Otherwise, the bucket name is constructed from ProjectName/BucketBaseName/environment/CiSuffix.
+| `ProjectName` | String | `ztc-etl` | Prefix for API resource names. Lowercase letters, numbers, and hyphens; 1–20 characters. |
+| `Environment` | String | `devl` | Deployment environment label. |
+| `CiSuffix` | String | `""` | CI build suffix. When set, the API resources and custom domain are created and the API name becomes `{ProjectName}-{Environment}-http-api-{CiSuffix}`. When empty, no resources are created. |
+| `DomainName` | String | — (required) | Fully qualified custom domain name, e.g. `api.example.com`. |
+| `CertificateArn` | String | — (required) | ARN of an ACM certificate in the same region that covers `DomainName`. |
+| `HostedZoneId` | AWS::Route53::HostedZone::Id | — (required) | Public Route 53 hosted zone that contains `DomainName`. |
 
 ## Outputs
 
-### S3 Bucket Template Outputs
+These outputs are only returned when `CiSuffix` is set.
 
-- `S3BucketName` — S3 bucket name
-- `S3BucketArn` — S3 bucket ARN
+- `HttpApiId` — ID of the HTTP API
+- `HttpApiDefaultEndpoint` — Default `execute-api` endpoint of the API
+- `CustomDomainUrl` — Custom domain URL (`https://{DomainName}`)
+- `CustomDomainRegionalDomainName` — Regional domain name of the custom domain (the DNS target)
 
-### S3 Bucket Policy Template Outputs
+## Prerequisites
 
-- `BucketName` — Bucket name with policy applied
-- `PolicyStatus` — Policy application status (Applied)
+- An ACM certificate in the deployment region that covers `DomainName`. For a regional custom domain, the certificate must be in the same region as the API.
+- A public Route 53 hosted zone that contains `DomainName`.
 
 ## Usage
 
-### 1. Upload Templates to S3
+### Deploy with the AWS CLI
+
+`CiSuffix` must be non-empty for any resource to be created. Override the parameters on the command line; `aws cloudformation deploy` does not read `parameters.json` directly.
 
 ```bash
-aws s3 cp templates/s3-bucket.yaml s3://your-cfn-bucket/templates/s3-bucket.yaml
-aws s3 cp templates/s3-bucket-policy.yaml s3://your-cfn-bucket/templates/s3-bucket-policy.yaml
+aws cloudformation deploy \
+  --template-file cloudformation/template.yaml \
+  --stack-name cfn-http-api-dev-ci \
+  --region us-east-1 \
+  --parameter-overrides \
+    ProjectName=cfn-nstd \
+    Environment=devl \
+    CiSuffix=pipeline-12345 \
+    DomainName=api.example.com \
+    CertificateArn=arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000 \
+    HostedZoneId=Z0000000000000
 ```
 
-### 2. Reference from Parent Stack
-
-In your parent/root CloudFormation template:
-
-```yaml
-S3BucketNestedStack:
-  Type: AWS::CloudFormation::Stack
-  Properties:
-    TemplateURL: https://s3.amazonaws.com/your-cfn-bucket/templates/s3-bucket.yaml
-    Parameters:
-      ProjectName: !Ref ProjectName
-      BucketBaseName: cfn-bucket
-      environment: !Ref Environment
-      CiSuffix: !Ref CiSuffix
-    Tags:
-      - Key: Environment
-        Value: !Ref Environment
-
-S3PolicyNestedStack:
-  Type: AWS::CloudFormation::Stack
-  DependsOn: S3BucketNestedStack
-  Properties:
-    TemplateURL: https://s3.amazonaws.com/your-cfn-bucket/templates/s3-bucket-policy.yaml
-    Parameters:
-      BucketName: !GetAtt S3BucketNestedStack.Outputs.S3BucketName
-      ProjectName: ""
-      BucketBaseName: cfn-bucket
-      environment: !Ref Environment
-      CiSuffix: !Ref CiSuffix
-    Tags:
-      - Key: Environment
-        Value: !Ref Environment
-
-Outputs:
-  BucketName:
-    Value: !GetAtt S3BucketNestedStack.Outputs.S3BucketName
-  BucketArn:
-    Value: !GetAtt S3BucketNestedStack.Outputs.S3BucketArn
-```
-
-### 3. Deploy Using AWS CLI
-
-#### Option A: Deploy Bucket Only
+### Test the API
 
 ```bash
-# Development (without CI prefix)
-aws cloudformation create-stack \
-  --stack-name cfn-s3-bucket-dev \
-  --template-body file://templates/s3-bucket.yaml \
-  --parameters file://parameters/dev.json
-
-# Staging (without CI prefix)
-aws cloudformation create-stack \
-  --stack-name cfn-s3-bucket-stag \
-  --template-body file://templates/s3-bucket.yaml \
-  --parameters file://parameters/staging.json
-
-# Production (without CI prefix)
-aws cloudformation create-stack \
-  --stack-name cfn-s3-bucket-prod \
-  --template-body file://templates/s3-bucket.yaml \
-  --parameters file://parameters/prod.json
+curl https://api.example.com/
 ```
 
-#### Option B: Deploy Bucket + Policy (Recommended)
+Expected response: `{"status":"ok","route":"/"}`
 
-```bash
-# Deploy bucket first
-aws cloudformation create-stack \
-  --stack-name cfn-s3-bucket-dev \
-  --template-body file://templates/s3-bucket.yaml \
-  --parameters file://parameters/dev.json
+### CI Pipeline
 
-# Wait for bucket to be created
-aws cloudformation wait stack-create-complete --stack-name cfn-s3-bucket-dev
+`.github/workflows/ci.yaml` reads the stack name, template file, and parameter file from `cloudformation/stack-config.json` and runs the shared CI build workflow. The pipeline sets `CiSuffix`, so each run creates the API resources.
 
-# Get the bucket name from stack outputs
-BUCKET_NAME=$(aws cloudformation describe-stacks \
-  --stack-name cfn-s3-bucket-dev \
-  --query 'Stacks[0].Outputs[?OutputKey==`S3BucketName`].OutputValue' \
-  --output text)
+## Naming
 
-#### Using Integrated Mode (with bucket template parameters)
-
-```bash
-aws cloudformation create-stack \
-  --stack-name cfn-s3-policy-dev \
-  --template-body file://templates/s3-bucket-policy.yaml \
-  --parameters file://parameters/policy-dev.json
-```
-
-#### Using Generic Mode (standalone with direct bucket name)
-
-```bash
-aws cloudformation create-stack \
-  --stack-name cfn-s3-policy-dev \
-  --template-body file://templates/s3-bucket-policy.yaml \
-  --parameters \
-    ParameterKey=BucketName,ParameterValue=my-existing-bucket \
-    ParameterKey=ProjectName,ParameterValue=""
-```
-
-#### Option C: Deploy with CI Suffix
-
-```bash
-# Development with CI suffix (e.g., for GitLab CI)
-aws cloudformation create-stack \
-  --stack-name cfn-s3-bucket-dev-ci \
-  --template-body file://templates/s3-bucket.yaml \
-  --parameters \
-    ParameterKey=ProjectName,ParameterValue=myproject \
-    ParameterKey=BucketBaseName,ParameterValue=cfn-bucket \
-    ParameterKey=environment,ParameterValue=devl \
-    ParameterKey=CiSuffix,ParameterValue=$CI_PIPELINE_ID
-```
-
-## Bucket Naming Convention
-
-The templates generate bucket names using the following pattern:
-
-**Without CI Suffix:**
-
-```bash
-{ProjectName}-{BucketBaseName}-{AccountId}-{Environment}-{Region}
-```
-
-Example: `myproject-cfn-bucket-123456789012-devl-us-east-1`
-
-**With CI Suffix:**
-
-```bash
-{ProjectName}-{BucketBaseName}-{AccountId}-{Environment}-{Region}-{CiSuffix}
-```
-
-Example: `myproject-cfn-bucket-123456789012-devl-us-east-1-pipeline-12345`
+| Resource | Name |
+| ----------- | ------ |
+| HTTP API | `{ProjectName}-{Environment}-http-api-{CiSuffix}` |
 
 ## Best Practices Implemented
 
-- ✅ Versioning enabled by default
-- ✅ Public access blocked by default
-- ✅ Smart bucket naming with project prefix, account ID, environment, and region
-- ✅ Optional CI suffix support for unique deployments
-- ✅ Optional policy enforcement (encryption and secure transport)
-- ✅ Export values for cross-stack references
+- ✅ TLS 1.2 minimum security policy on the custom domain
+- ✅ Least-privilege Lambda execution role (basic logging only)
+- ✅ Resources created only when a CI suffix is supplied
+- ✅ Parameter validation for project name, domain name, and ACM certificate ARN
+- ✅ Stack tags on the HTTP API for ownership and environment
 
 ## License
 

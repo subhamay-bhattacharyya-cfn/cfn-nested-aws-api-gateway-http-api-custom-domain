@@ -1,7 +1,8 @@
 {
   "Environment": "devl",
-  "KmsKey": "SB-KMS",
   "ProjectName": "cfn-nstd",
-  "BucketBaseName": "s3-nested-stack",
-  "CiSuffix": ""
+  "CiSuffix": "",
+  "DomainName": "api.example.com",
+  "CertificateArn": "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000",
+  "HostedZoneId": "Z0000000000000"
 }
