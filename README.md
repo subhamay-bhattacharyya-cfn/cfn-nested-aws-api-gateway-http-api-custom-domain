@@ -29,13 +29,6 @@ When `CiSuffix` is set, the stack creates:
 
 | Logical ID | Type | Purpose |
 | ----------- | ------ | --------- |
-| `LambdaExecutionRole` | `AWS::IAM::Role` | Execution role for the backend function, with `AWSLambdaBasicExecutionRole` |
-| `BackendFunction` | `AWS::Lambda::Function` | Node.js 20 placeholder backend that returns `{"status":"ok"}` |
-| `HttpApi` | `AWS::ApiGatewayV2::Api` | HTTP API (`ProtocolType: HTTP`) |
-| `HttpApiIntegration` | `AWS::ApiGatewayV2::Integration` | `AWS_PROXY` integration (payload format 2.0) to `BackendFunction` |
-| `HttpApiDefaultRoute` | `AWS::ApiGatewayV2::Route` | `$default` route to the integration |
-| `HttpApiStage` | `AWS::ApiGatewayV2::Stage` | `$default` stage with auto-deploy |
-| `InvokeBackendPermission` | `AWS::Lambda::Permission` | Lets the HTTP API invoke `BackendFunction` |
 | `CustomDomain` | `AWS::ApiGatewayV2::DomainName` | Regional custom domain with TLS 1.2 |
 | `CustomDomainApiMapping` | `AWS::ApiGatewayV2::ApiMapping` | Maps the custom domain to the `$default` stage |
 | `CustomDomainDnsRecord` | `AWS::Route53::RecordSet` | A alias record from `DomainName` to the regional domain |
