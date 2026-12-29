@@ -51,6 +51,7 @@ The backend function is a placeholder. Replace `BackendFunction` with your real 
 | `BaseDomainName` | String | `aws-projects.site` | Public domain whose hosted zone is `HostedZoneId`. |
 | `CertificateArn` | String | placeholder ARN | Non-CI only: ARN of an externally created ACM certificate in the stack's region that covers `DomainName`. Ignored when `CiSuffix` is set. |
 | `HttpApiId` | String | `""` | Non-CI only: ID of an existing HTTP API that the custom domain maps to. Ignored when `CiSuffix` is set. |
+| `StageName` | String | `$default` | Non-CI only: stage of the existing HTTP API that the custom domain maps to. Ignored when `CiSuffix` is set. |
 | `HostedZoneId` | String | `Z04971833SSSXE4CFQ3M` | Public Route 53 hosted zone that contains `DomainName`. |
 
 ## Outputs
