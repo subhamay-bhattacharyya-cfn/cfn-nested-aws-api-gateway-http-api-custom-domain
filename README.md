@@ -17,21 +17,26 @@
 
 ---
 
-This repository contains a CloudFormation template that deploys an **API Gateway HTTP API** served from a **regional custom domain** (for example `api.example.com`), with a Route 53 alias record and a Lambda backend.
+This repository contains a CloudFormation template that deploys an **API Gateway HTTP API** served from a **regional custom domain** (for example `ci-http-api.devl.aws-projects.site`), with a Route 53 alias record and a Lambda backend.
 
 ## Overview
 
-The template is `cloudformation/template.yaml`. It is deployed as a single stack and is designed to run in the CI build pipeline, where a non-empty `CiSuffix` creates the API resources. When `CiSuffix` is empty, the template creates no resources.
+The template is `cloudformation/template.yaml`. It is deployed as a single stack in two modes:
+
+- **CI build** (`CiSuffix` is set): creates an ACM certificate, an HTTP API with a placeholder backend, and the custom domain that serves it.
+- **Non-CI** (`CiSuffix` is empty): creates only the custom domain and its DNS record, attached to an existing HTTP API and an externally created certificate.
 
 ## What Gets Created
 
-When `CiSuffix` is set, the stack creates:
+The stack always creates the custom domain resources:
 
 | Logical ID | Type | Purpose |
 | ----------- | ------ | --------- |
 | `CustomDomain` | `AWS::ApiGatewayV2::DomainName` | Regional custom domain with TLS 1.2 |
-| `CustomDomainApiMapping` | `AWS::ApiGatewayV2::ApiMapping` | Maps the custom domain to the `$default` stage |
+| `CustomDomainApiMapping` | `AWS::ApiGatewayV2::ApiMapping` | Maps the custom domain to the `$default` stage of the API |
 | `CustomDomainDnsRecord` | `AWS::Route53::RecordSet` | A alias record from `DomainName` to the regional domain |
+
+When `CiSuffix` is set, the stack also creates `CiCertificate` (`AWS::CertificateManager::Certificate`), which issues the certificate for `DomainName` and validates it through `HostedZoneId`, along with the HTTP API resources. The custom domain then uses `CiCertificate`. Without `CiSuffix`, it uses the certificate in `CertificateArn` and maps to the API in `HttpApiId`.
 
 The backend function is a placeholder. Replace `BackendFunction` with your real integration before using the API for anything beyond testing.
 
@@ -39,32 +44,32 @@ The backend function is a placeholder. Replace `BackendFunction` with your real 
 
 | Parameter | Type | Default | Description |
 | ----------- | ------ | --------- | ------------- |
-| `ProjectName` | String | `ztc-etl` | Prefix for API resource names. Lowercase letters, numbers, and hyphens; 1–20 characters. |
-| `Environment` | String | `devl` | Deployment environment label. |
-| `CiSuffix` | String | `""` | CI build suffix. When set, the API resources and custom domain are created and the API name becomes `{ProjectName}-{Environment}-http-api-{CiSuffix}`. When empty, no resources are created. |
-| `DomainName` | String | — (required) | Fully qualified custom domain name, e.g. `api.example.com`. |
-| `CertificateArn` | String | — (required) | ARN of an ACM certificate in the same region that covers `DomainName`. |
-| `HostedZoneId` | AWS::Route53::HostedZone::Id | — (required) | Public Route 53 hosted zone that contains `DomainName`. |
+| `ProjectName` | String | `cfn-nested` | Prefix for API resource names. Lowercase letters, numbers, and hyphens; 1–20 characters. |
+| `Environment` | String | `ci` | Deployment environment label. Allowed values: `ci`, `devl`, `test`, `prod`. |
+| `CiSuffix` | String | `""` | CI build suffix. When set, the CI certificate and HTTP API resources are created, and the API name becomes `{ProjectName}-{Environment}-http-api-{CiSuffix}`. When empty, the custom domain attaches to `HttpApiId` and uses `CertificateArn`. |
+| `SubDomainName` | String | `ci-http-api` | Subdomain label. The custom domain is `{SubDomainName}.{Environment}.{BaseDomainName}`, e.g. `ci-http-api.ci.aws-projects.site` with the default `Environment`. |
+| `BaseDomainName` | String | `aws-projects.site` | Public domain whose hosted zone is `HostedZoneId`. |
+| `CertificateArn` | String | placeholder ARN | Non-CI only: ARN of an externally created ACM certificate in the stack's region that covers `DomainName`. Ignored when `CiSuffix` is set. |
+| `HttpApiId` | String | `""` | Non-CI only: ID of an existing HTTP API that the custom domain maps to. Ignored when `CiSuffix` is set. |
+| `HostedZoneId` | String | `Z04971833SSSXE4CFQ3M` | Public Route 53 hosted zone that contains `DomainName`. |
 
 ## Outputs
 
-These outputs are only returned when `CiSuffix` is set.
+`CustomDomainUrl` and `CustomDomainRegionalDomainName` are always returned. These outputs are only returned when `CiSuffix` is set:
 
 - `HttpApiId` — ID of the HTTP API
 - `HttpApiDefaultEndpoint` — Default `execute-api` endpoint of the API
-- `CustomDomainUrl` — Custom domain URL (`https://{DomainName}`)
-- `CustomDomainRegionalDomainName` — Regional domain name of the custom domain (the DNS target)
 
 ## Prerequisites
 
-- An ACM certificate in the deployment region that covers `DomainName`. For a regional custom domain, the certificate must be in the same region as the API.
-- A public Route 53 hosted zone that contains `DomainName`.
+- A public Route 53 hosted zone that contains `DomainName`. The custom domain's alias record is written to this zone, and in CI mode so are the certificate's DNS validation records.
+- Non-CI only: an ACM certificate in the stack's region that covers `DomainName`, and an existing HTTP API whose ID is `HttpApiId`.
 
 ## Usage
 
 ### Deploy with the AWS CLI
 
-`CiSuffix` must be non-empty for any resource to be created. Override the parameters on the command line; `aws cloudformation deploy` does not read `parameters.json` directly.
+Override the parameters on the command line; `aws cloudformation deploy` does not read `parameters.json` directly. The example below is a CI build, so `CertificateArn` and `HttpApiId` are not needed.
 
 ```bash
 aws cloudformation deploy \
@@ -72,18 +77,18 @@ aws cloudformation deploy \
   --stack-name cfn-http-api-dev-ci \
   --region us-east-1 \
   --parameter-overrides \
-    ProjectName=cfn-nstd \
+    ProjectName=cfn-nested \
     Environment=devl \
     CiSuffix=pipeline-12345 \
-    DomainName=api.example.com \
-    CertificateArn=arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000 \
+    SubDomainName=ci-http-api \
+    BaseDomainName=aws-projects.site \
     HostedZoneId=Z0000000000000
 ```
 
 ### Test the API
 
 ```bash
-curl https://api.example.com/
+curl https://ci-http-api.devl.aws-projects.site/
 ```
 
 Expected response: `{"status":"ok","route":"/"}`
@@ -102,8 +107,9 @@ Expected response: `{"status":"ok","route":"/"}`
 
 - ✅ TLS 1.2 minimum security policy on the custom domain
 - ✅ Least-privilege Lambda execution role (basic logging only)
-- ✅ Resources created only when a CI suffix is supplied
-- ✅ Parameter validation for project name, domain name, and ACM certificate ARN
+- ✅ API resources and the CI certificate are created only when a CI suffix is supplied
+- ✅ Parameter validation for project name and domain name
+- ✅ ACM certificate created and DNS-validated by the stack
 - ✅ Stack tags on the HTTP API for ownership and environment
 
 ## License

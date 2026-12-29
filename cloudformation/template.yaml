@@ -14,9 +14,11 @@ Metadata:
       - Label:
           default: "Custom Domain Configuration"
         Parameters:
-          - DomainName
+          - SubDomainName
+          - BaseDomainName
           - CertificateArn
           - HostedZoneId
+          - HttpApiId
     ParameterLabels:
       ProjectName:
         default: "Project Name"
@@ -24,17 +26,21 @@ Metadata:
         default: "Environment"
       CiSuffix:
         default: "CI Suffix"
-      DomainName:
-        default: "Custom Domain Name"
+      SubDomainName:
+        default: "Subdomain Name (e.g. api)"
+      BaseDomainName:
+        default: "Base Domain Name (e.g. example.com)"
       CertificateArn:
-        default: "ACM Certificate ARN (same region)"
+        default: "External ACM Certificate ARN (non-CI only)"
       HostedZoneId:
         default: "Route 53 Hosted Zone ID"
+      HttpApiId:
+        default: "Existing HTTP API ID (non-CI only)"
 
 Parameters:
   ProjectName:
     Type: String
-    Default: "ztc-etl"
+    Default: "cfn-nested"
     Description: "Project name used as a prefix for API resource names"
     MinLength: 1
     MaxLength: 20
@@ -43,7 +49,8 @@ Parameters:
 
   Environment:
     Type: String
-    Default: devl
+    Default: ci
+    AllowedValues: [ci, devl, test, prod]
     Description: "Deployment environment for the HTTP API"
 
   CiSuffix:
@@ -51,20 +58,37 @@ Parameters:
     Default: ""
     Description: "CI build suffix. When set (CI pipeline), the API resources and custom domain are created with this suffix. When empty, no API resources are created."
 
-  DomainName:
+  SubDomainName:
     Type: String
-    Description: "Fully qualified custom domain name for the API, e.g. api.example.com"
+    Default: "ci-http-api"
+    Description: "Subdomain label for the API. The custom domain is {SubDomainName}.{Environment}.{BaseDomainName}, e.g. api.devl.example.com"
+    AllowedPattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    ConstraintDescription: "Subdomain must be lowercase letters, numbers, and hyphens, and cannot start or end with a hyphen"
+
+  BaseDomainName:
+    Type: String
+    Default: "aws-projects.site"
+    Description: "Public domain name whose hosted zone is HostedZoneId, e.g. example.com"
     AllowedPattern: "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$"
-    ConstraintDescription: "Must be a valid fully qualified domain name, e.g. api.example.com"
+    ConstraintDescription: "Must be a valid domain name, e.g. example.com"
 
   CertificateArn:
     Type: String
-    Description: "ARN of an ACM certificate in this region that covers DomainName"
+    Default: "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+    Description: "Non-CI only: ARN of an externally created ACM certificate in this region that covers DomainName. Ignored when CiSuffix is set (the CI build creates its own certificate)."
     AllowedPattern: "^arn:aws[a-zA-Z-]*:acm:[a-z0-9-]+:[0-9]{12}:certificate/[a-f0-9-]+$"
     ConstraintDescription: "Must be an ACM certificate ARN in the form arn:aws:acm:region:account-id:certificate/certificate-id"
 
+  HttpApiId:
+    Type: String
+    Default: ""
+    Description: "Non-CI only: ID of an existing HTTP API that the custom domain maps to. Ignored when CiSuffix is set."
+    AllowedPattern: "^[a-z0-9]*$"
+    ConstraintDescription: "Must be empty or an API Gateway HTTP API ID (lowercase letters and numbers)"
+
   HostedZoneId:
-    Type: AWS::Route53::HostedZone::Id
+    Type: String
+    Default: "Z04971833SSSXE4CFQ3M"
     Description: "Route 53 public hosted zone that contains DomainName"
 
 Conditions:
@@ -74,6 +98,9 @@ Resources:
   LambdaExecutionRole:
     Type: AWS::IAM::Role
     Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Execution role for the placeholder backend Lambda, granting only the basic CloudWatch Logs permissions"
     Properties:
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
@@ -88,23 +115,34 @@ Resources:
   BackendFunction:
     Type: AWS::Lambda::Function
     Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Placeholder backend that returns a 200 JSON response to every request, so the API can be verified end to end before a real integration is added"
+        must:
+          - "Handler must return the API Gateway payload format 2.0 response shape (statusCode, headers, body) because HttpApiIntegration uses PayloadFormatVersion 2.0"
     Properties:
-      Runtime: nodejs20.x
+      Runtime: python3.12
       Handler: index.handler
       Role: !GetAtt LambdaExecutionRole.Arn
       Timeout: 10
       MemorySize: 128
       Code:
         ZipFile: |
-          exports.handler = async (event) => ({
-            statusCode: 200,
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ status: 'ok', route: event.rawPath })
-          });
+          import json
+
+          def handler(event, context):
+              return {
+                  "statusCode": 200,
+                  "headers": {"content-type": "application/json"},
+                  "body": json.dumps({"status": "ok", "route": event.get("rawPath")}),
+              }
 
   HttpApi:
     Type: AWS::ApiGatewayV2::Api
     Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "HTTP API that receives client requests for the custom domain and forwards them to the backend integration"
     Properties:
       Name: !Sub "${ProjectName}-${Environment}-http-api-${CiSuffix}"
       ProtocolType: HTTP
@@ -116,6 +154,11 @@ Resources:
   HttpApiIntegration:
     Type: AWS::ApiGatewayV2::Integration
     Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Connects the HTTP API to the backend Lambda through an AWS_PROXY integration"
+        must:
+          - "PayloadFormatVersion must be 2.0, because the backend handler reads event.rawPath, which exists only in the 2.0 event format"
     Properties:
       ApiId: !Ref HttpApi
       IntegrationType: AWS_PROXY
@@ -125,6 +168,9 @@ Resources:
   HttpApiDefaultRoute:
     Type: AWS::ApiGatewayV2::Route
     Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Routes all requests to the backend integration through the $default route, so any path reaches the placeholder backend"
     Properties:
       ApiId: !Ref HttpApi
       RouteKey: '$default'
@@ -133,6 +179,9 @@ Resources:
   HttpApiStage:
     Type: AWS::ApiGatewayV2::Stage
     Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Default ($default) stage with auto-deploy, so API changes take effect without a manual deployment and the API mapping can target it"
     Properties:
       ApiId: !Ref HttpApi
       StageName: '$default'
@@ -141,36 +190,66 @@ Resources:
   InvokeBackendPermission:
     Type: AWS::Lambda::Permission
     Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Allows the HTTP API to invoke the backend Lambda function"
+        must:
+          - "SourceArn must match the execute-api ARN of HttpApi, otherwise API Gateway cannot invoke the backend"
     Properties:
       Action: lambda:InvokeFunction
       FunctionName: !Ref BackendFunction
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*
 
+  CiCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "TLS certificate for DomainName, issued by ACM and validated by DNS records written to the hosted zone, so the custom domain can serve HTTPS without manual steps"
+        must:
+          - "HostedZoneId must be the public hosted zone that contains DomainName, otherwise DNS validation cannot complete and the stack stalls"
+    Properties:
+      DomainName: !Sub "${SubDomainName}.${Environment}.${BaseDomainName}"
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Sub "${SubDomainName}.${Environment}.${BaseDomainName}"
+          HostedZoneId: !Ref HostedZoneId
+
   CustomDomain:
     Type: AWS::ApiGatewayV2::DomainName
-    Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Regional custom domain that serves the API over TLS 1.2 under DomainName"
+        must:
+          - "The certificate must be in the same region as the stack, because this is a regional custom domain"
     Properties:
-      DomainName: !Ref DomainName
+      DomainName: !Sub "${SubDomainName}.${Environment}.${BaseDomainName}"
       DomainNameConfigurations:
-        - CertificateArn: !Ref CertificateArn
+        - CertificateArn: !If [HasCiSuffix, !Ref CiCertificate, !Ref CertificateArn]
           EndpointType: REGIONAL
           SecurityPolicy: TLS_1_2
 
   CustomDomainApiMapping:
     Type: AWS::ApiGatewayV2::ApiMapping
-    Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Maps the custom domain root path to the $default stage of the HTTP API so requests to DomainName reach the API"
     Properties:
       DomainName: !Ref CustomDomain
-      ApiId: !Ref HttpApi
-      Stage: !Ref HttpApiStage
+      ApiId: !If [HasCiSuffix, !Ref HttpApi, !Ref HttpApiId]
+      Stage: !If [HasCiSuffix, !Ref HttpApiStage, '$default']
 
   CustomDomainDnsRecord:
     Type: AWS::Route53::RecordSet
-    Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Alias A record that points DomainName to the regional endpoint of the API Gateway custom domain"
+        must:
+          - "HostedZoneId must be the public hosted zone that contains DomainName, otherwise the record cannot be created"
     Properties:
       HostedZoneId: !Ref HostedZoneId
-      Name: !Ref DomainName
+      Name: !Sub "${SubDomainName}.${Environment}.${BaseDomainName}"
       Type: A
       AliasTarget:
         DNSName: !GetAtt CustomDomain.RegionalDomainName
@@ -189,11 +268,9 @@ Outputs:
     Value: !GetAtt HttpApi.ApiEndpoint
 
   CustomDomainUrl:
-    Condition: HasCiSuffix
     Description: "Custom domain URL of the HTTP API"
-    Value: !Sub https://${DomainName}
+    Value: !Sub "https://${SubDomainName}.${Environment}.${BaseDomainName}"
 
   CustomDomainRegionalDomainName:
-    Condition: HasCiSuffix
     Description: "Regional domain name of the API Gateway custom domain (target for DNS)"
     Value: !GetAtt CustomDomain.RegionalDomainName

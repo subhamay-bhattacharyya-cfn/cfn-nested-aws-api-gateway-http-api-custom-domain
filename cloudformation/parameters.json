@@ -1,8 +1,10 @@
 {
   "Environment": "devl",
-  "ProjectName": "cfn-nstd",
+  "ProjectName": "cfn-nested",
   "CiSuffix": "",
-  "DomainName": "api.example.com",
+  "SubDomainName": "ci-http-api",
+  "BaseDomainName": "aws-projects.site",
   "CertificateArn": "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000",
-  "HostedZoneId": "Z0000000000000"
+  "HttpApiId": "",
+  "HostedZoneId": "Z04971833SSSXE4CFQ3M"
 }
