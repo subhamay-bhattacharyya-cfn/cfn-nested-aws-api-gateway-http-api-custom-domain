@@ -1,137 +1,281 @@
 AWSTemplateFormatVersion: '2010-09-09'
 
-Description: 'Root CloudFormation template that invokes a nested S3 bucket stack'
+Description: 'API Gateway HTTP API with a regional custom domain, Route 53 alias record and a Lambda backend (CI build only)'
 
 Metadata:
   AWS::CloudFormation::Interface:
     ParameterGroups:
       - Label:
-          default: "Nested Stack Configuration"
-        Parameters:
-          - NestedStacksS3BucketName
-      - Label:
-          default: "Common Bucket Configuration"
+          default: "Common Configuration"
         Parameters:
           - ProjectName
           - Environment
-      - Label:
-          default: "Bucket Configuration"
-        Parameters:
-          - BucketBaseName
-      - Label:
-          default: "Encryption Configuration"
-        Parameters:
-          - KmsKey
-          - EnableBucketKey
-      - Label:
-          default: "Advanced Configuration"
-        Parameters:
           - CiSuffix
+      - Label:
+          default: "Custom Domain Configuration"
+        Parameters:
+          - SubDomainName
+          - BaseDomainName
+          - CertificateArn
+          - HostedZoneId
+          - HttpApiId
     ParameterLabels:
-      NestedStacksS3BucketName:
-        default: "S3 Bucket Name"
       ProjectName:
         default: "Project Name"
-      BucketBaseName:
-        default: "Bucket Base Name"
       Environment:
         default: "Environment"
       CiSuffix:
         default: "CI Suffix"
-      KmsKey:
-        default: "KMS Key (ARN / Alias)"
-      EnableBucketKey:
-        default: "Enable S3 Bucket Key"
+      SubDomainName:
+        default: "Subdomain Name (e.g. api)"
+      BaseDomainName:
+        default: "Base Domain Name (e.g. example.com)"
+      CertificateArn:
+        default: "External ACM Certificate ARN (non-CI only)"
+      HostedZoneId:
+        default: "Route 53 Hosted Zone ID"
+      HttpApiId:
+        default: "Existing HTTP API ID (non-CI only)"
 
 Parameters:
-  NestedStacksS3BucketName:
-    Type: String
-    Default: "subhamay-cfn-templates-bucket-270453428528-us-east-1"
-    Description: "S3 bucket name where the nested CloudFormation template is stored"
-    MinLength: 3
-    MaxLength: 63
-    AllowedPattern: "^[a-z0-9][a-z0-9.-]*[a-z0-9]$"
-    ConstraintDescription: "S3 bucket name must be 3-63 characters, start and end with lowercase letter or number, and can contain hyphens and dots"
-
   ProjectName:
     Type: String
-    Default: "ztc-etl"
-    Description: "Project name to use as a bucket prefix"
+    Default: "cfn-nested"
+    Description: "Project name used as a prefix for API resource names"
     MinLength: 1
     MaxLength: 20
     AllowedPattern: "^[a-z0-9-]+$"
     ConstraintDescription: "Project name must be lowercase letters, numbers, and hyphens only"
 
-  BucketBaseName:
-    Type: String
-    Default: "csv-raw-data"
-    MinLength: 1
-    MaxLength: 20
-    AllowedPattern: "^[a-z0-9.-]+$"
-    ConstraintDescription: "Bucket base name must be 1-20 characters and can only contain lowercase letters, numbers, hyphens, and dots"
-    Description: Base name for the S3 bucket (account ID, environment, and region will be appended)
-
-  KmsKey:
-    Type: String
-    Default: ""
-    AllowedPattern: "^(alias/[a-zA-Z0-9_-]+|arn:aws:kms:[a-z0-9-]+:[0-9]+:key/[a-zA-Z0-9-]+|[a-zA-Z0-9_-]+)?$"
-    ConstraintDescription: "KMS Key can be a key name (e.g., my-key, auto-converted to alias/my-key), a KMS key alias (e.g., alias/my-key), or a full KMS key ARN (e.g., arn:aws:kms:region:account:key/key-id), or leave empty for no KMS encryption"
-    Description: "Optional KMS Key for S3 bucket encryption. Accepts: key name (my-key), alias (alias/my-key), or ARN (arn:aws:kms:region:account:key/key-id). Plain key names are auto-converted to aliases."
-
-  EnableBucketKey:
-    Type: String
-    Default: "false"
-    AllowedValues:
-      - "true"
-      - "false"
-    Description: "Enable S3 Bucket Key for KMS encryption cost optimization (only applicable when KmsKey is provided)"
-
   Environment:
     Type: String
-    Default: devl
-    Description: "Deployment environment for the S3 bucket"
+    Default: ci
+    AllowedValues: [ci, devl, test, prod]
+    Description: "Deployment environment for the HTTP API"
 
   CiSuffix:
     Type: String
     Default: ""
-    Description: "Optional CI suffix to append to the bucket name"
+    Description: "CI build suffix. When set (CI pipeline), the API resources and custom domain are created with this suffix. When empty, no API resources are created."
+
+  SubDomainName:
+    Type: String
+    Default: "ci-http-api"
+    Description: "Subdomain label for the API. The custom domain is {SubDomainName}.{Environment}.{BaseDomainName}, e.g. api.devl.example.com"
+    AllowedPattern: "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    ConstraintDescription: "Subdomain must be lowercase letters, numbers, and hyphens, and cannot start or end with a hyphen"
+
+  BaseDomainName:
+    Type: String
+    Default: "aws-projects.site"
+    Description: "Public domain name whose hosted zone is HostedZoneId, e.g. example.com"
+    AllowedPattern: "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$"
+    ConstraintDescription: "Must be a valid domain name, e.g. example.com"
+
+  CertificateArn:
+    Type: String
+    Default: "arn:aws:acm:us-east-1:123456789012:certificate/00000000-0000-0000-0000-000000000000"
+    Description: "Non-CI only: ARN of an externally created ACM certificate in this region that covers DomainName. Ignored when CiSuffix is set (the CI build creates its own certificate)."
+    AllowedPattern: "^arn:aws[a-zA-Z-]*:acm:[a-z0-9-]+:[0-9]{12}:certificate/[a-f0-9-]+$"
+    ConstraintDescription: "Must be an ACM certificate ARN in the form arn:aws:acm:region:account-id:certificate/certificate-id"
+
+  HttpApiId:
+    Type: String
+    Default: ""
+    Description: "Non-CI only: ID of an existing HTTP API that the custom domain maps to. Ignored when CiSuffix is set."
+    AllowedPattern: "^[a-z0-9]*$"
+    ConstraintDescription: "Must be empty or an API Gateway HTTP API ID (lowercase letters and numbers)"
+
+  StageName:
+    Type: String
+    Default: '$default'
+    Description: Stage of the HTTP API that the custom domain maps to
+
+  HostedZoneId:
+    Type: String
+    Default: "Z04971833SSSXE4CFQ3M"
+    Description: "Route 53 public hosted zone that contains DomainName"
+
+Conditions:
+  HasCiSuffix: !Not [!Equals [!Ref CiSuffix, ""]]
 
 Resources:
-  S3BucketNestedStack:
-    Type: AWS::CloudFormation::Stack
-    DeletionPolicy: Delete
-    UpdateReplacePolicy: Delete
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Condition: HasCiSuffix
     Metadata:
       com.aws.cloudformation.Context:
-        why: "Invokes the nested S3 bucket CloudFormation template to create a versioned, encrypted S3 bucket with public access blocking and optional logging/website configuration"
-        must:
-          - "Nested template must be accessible at the specified S3 location"
-          - "IAM principal must have s3:GetObject permission on the template S3 bucket"
-          - "CloudFormation service must have permission to assume the required IAM role for S3 and KMS operations"
+        why: "Execution role for the placeholder backend Lambda, granting only the basic CloudWatch Logs permissions"
     Properties:
-      TemplateURL: !Sub https://${NestedStacksS3BucketName}.s3.us-east-1.amazonaws.com/cfn-nested-aws-s3-bucket/template.yaml
-      Parameters:
-        ProjectName: !Ref ProjectName
-        BucketBaseName: !Ref BucketBaseName
-        KmsKey: !Ref KmsKey
-        EnableBucketKey: !Ref EnableBucketKey
-        Environment: !Ref Environment
-        CiSuffix: !Ref CiSuffix
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+  BackendFunction:
+    Type: AWS::Lambda::Function
+    Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Placeholder backend that returns a 200 JSON response to every request, so the API can be verified end to end before a real integration is added"
+        must:
+          - "Handler must return the API Gateway payload format 2.0 response shape (statusCode, headers, body) because HttpApiIntegration uses PayloadFormatVersion 2.0"
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 10
+      MemorySize: 128
+      Code:
+        ZipFile: |
+          import json
+
+          def handler(event, context):
+              return {
+                  "statusCode": 200,
+                  "headers": {"content-type": "application/json"},
+                  "body": json.dumps({"status": "ok", "route": event.get("rawPath")}),
+              }
+
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "HTTP API that receives client requests for the custom domain and forwards them to the backend integration"
+    Properties:
+      Name: !Sub "${ProjectName}-${Environment}-http-api-${CiSuffix}"
+      ProtocolType: HTTP
+      Description: "HTTP API with custom domain (CI build)"
       Tags:
-        - Key: ManagedBy
-          Value: RootStack
-        - Key: NestedStackPurpose
-          Value: S3BucketCreation
+        ManagedBy: CloudFormation
+        Environment: !Ref Environment
+
+  HttpApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Connects the HTTP API to the backend Lambda through an AWS_PROXY integration"
+        must:
+          - "PayloadFormatVersion must be 2.0, because the backend handler reads event.rawPath, which exists only in the 2.0 event format"
+    Properties:
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt BackendFunction.Arn
+      PayloadFormatVersion: "2.0"
+
+  HttpApiDefaultRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Routes all requests to the backend integration through the $default route, so any path reaches the placeholder backend"
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: '$default'
+      Target: !Sub integrations/${HttpApiIntegration}
+
+  HttpApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Default ($default) stage with auto-deploy, so API changes take effect without a manual deployment and the API mapping can target it"
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: '$default'
+      AutoDeploy: true
+
+  InvokeBackendPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Allows the HTTP API to invoke the backend Lambda function"
+        must:
+          - "SourceArn must match the execute-api ARN of HttpApi, otherwise API Gateway cannot invoke the backend"
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref BackendFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*
+
+  CiCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: HasCiSuffix
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "TLS certificate for DomainName, issued by ACM and validated by DNS records written to the hosted zone, so the custom domain can serve HTTPS without manual steps"
+        must:
+          - "HostedZoneId must be the public hosted zone that contains DomainName, otherwise DNS validation cannot complete and the stack stalls"
+    Properties:
+      DomainName: !Sub "${SubDomainName}.${Environment}.${BaseDomainName}"
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Sub "${SubDomainName}.${Environment}.${BaseDomainName}"
+          HostedZoneId: !Ref HostedZoneId
+
+  CustomDomain:
+    Type: AWS::ApiGatewayV2::DomainName
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Regional custom domain that serves the API over TLS 1.2 under DomainName"
+        must:
+          - "The certificate must be in the same region as the stack, because this is a regional custom domain"
+    Properties:
+      DomainName: !Sub "${SubDomainName}.${Environment}.${BaseDomainName}"
+      DomainNameConfigurations:
+        - CertificateArn: !If [HasCiSuffix, !Ref CiCertificate, !Ref CertificateArn]
+          EndpointType: REGIONAL
+          SecurityPolicy: TLS_1_2
+
+  CustomDomainApiMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Maps the custom domain root path to the $default stage of the HTTP API so requests to DomainName reach the API"
+    Properties:
+      DomainName: !Ref CustomDomain
+      ApiId: !If [HasCiSuffix, !Ref HttpApi, !Ref HttpApiId]
+      Stage: !If [HasCiSuffix, !Ref HttpApiStage, !Ref StageName]
+
+  CustomDomainDnsRecord:
+    Type: AWS::Route53::RecordSet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Alias A record that points DomainName to the regional endpoint of the API Gateway custom domain"
+        must:
+          - "HostedZoneId must be the public hosted zone that contains DomainName, otherwise the record cannot be created"
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub "${SubDomainName}.${Environment}.${BaseDomainName}"
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt CustomDomain.RegionalDomainName
+        HostedZoneId: !GetAtt CustomDomain.RegionalHostedZoneId
+        EvaluateTargetHealth: false
 
 Outputs:
-  NestedStackId:
-    Description: "ID of the nested stack"
-    Value: !Ref S3BucketNestedStack
+  HttpApiId:
+    Condition: HasCiSuffix
+    Description: "ID of the HTTP API"
+    Value: !Ref HttpApi
 
-  S3BucketName:
-    Description: "Name of the S3 bucket created by the nested stack"
-    Value: !GetAtt S3BucketNestedStack.Outputs.S3BucketName
+  HttpApiDefaultEndpoint:
+    Condition: HasCiSuffix
+    Description: "Default execute-api endpoint of the HTTP API"
+    Value: !GetAtt HttpApi.ApiEndpoint
 
-  S3BucketArn:
-    Description: "ARN of the S3 bucket created by the nested stack"
-    Value: !GetAtt S3BucketNestedStack.Outputs.S3BucketArn
+  CustomDomainUrl:
+    Description: "Custom domain URL of the HTTP API"
+    Value: !Sub "https://${SubDomainName}.${Environment}.${BaseDomainName}"
+
+  CustomDomainRegionalDomainName:
+    Description: "Regional domain name of the API Gateway custom domain (target for DNS)"
+    Value: !GetAtt CustomDomain.RegionalDomainName
